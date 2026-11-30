@@ -3,6 +3,9 @@
 Shorts (Clip mode): `cut candidates` lists passages of a finished episode, `cut short` cuts the pieces again from the
 originals in 9:16, `cut short-check` is the Critic's rule set for Shorts.
 
+`cut speech-gate <video>` must pass before a preview card shows that video (crewcut/cut/speechgate.py): double takes
+and clipped words.
+
 Exit codes: 0 ok, 1 error, 2 usage or a check that found something to fix (plan problems, doubled starts, a failed
 cut check, loudness off target), 3 waiting for or refused by the user, 4 missing key (rented path).
 """
@@ -419,6 +422,17 @@ def cmd_short_check(args) -> int:
     return 0 if r["ok"] else 2
 
 
+def cmd_speech_gate(args) -> int:
+    from . import speechgate
+    path = resolve_input(args.video)
+    _, ep = episode_of_file(path)
+    if args.fresh:
+        speechgate.record_paths(ep, path.resolve())["words"].unlink(missing_ok=True)
+    r = speechgate.check(ep, path, engine=_engine(args), log=lambda m: print(m, file=sys.stderr))
+    _out(args, r, speechgate.describe(r))
+    return 0 if r["pass"] else 2
+
+
 # ---- parser ------------------------------------------------------------------------------------------------------
 def build_parser() -> argparse.ArgumentParser:
     common = argparse.ArgumentParser(add_help=False)
@@ -550,6 +564,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--cut", help="report of crewcut cut short (default: found from the plan or the version)")
     p.add_argument("--plan", help="edit plan of the video (default: the plan whose output is the video)")
     p.set_defaults(fn=cmd_short_check)
+
+    p = cut.add_parser("speech-gate", parents=[common, speech],
+                       help="before a preview card: no double take, no clipped word (transcribes the video)")
+    p.add_argument("video", help="the rendered preview, e.g. export/<episode>-v004-preview.mp4")
+    p.add_argument("--fresh", action="store_true", help="transcribe again (the words are kept per file checksum)")
+    p.set_defaults(fn=cmd_speech_gate)
 
     p = cut.add_parser("loudness", parents=[common], help="integrated loudness and true peak (EBU R128)")
     p.add_argument("file")

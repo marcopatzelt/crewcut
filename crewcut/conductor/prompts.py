@@ -162,6 +162,9 @@ def system_prompt(identity: dict, episode: str | None, step: str | None, with_id
         from .. import graphicsgate
         note = graphicsgate.editor_note().strip()   # the pack's graphic system decides (crewcut/graphicsgate.py)
         step_line += (note + "\n") if note else ""
+        from ..cut import speechgate
+        note = speechgate.editor_note().strip()   # no double take, no clipped word in a preview (cut/speechgate.py)
+        step_line += (note + "\n") if note else ""
     if episode and step == "title" and "critic" in (identity.get("id"), worker):
         from .. import titlepairs
         note = titlepairs.critic_note(episode)   # a show-format episode with a test result: pairs against the test

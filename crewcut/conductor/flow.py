@@ -236,6 +236,9 @@ def on_card_decided(card: dict) -> None:
     from .. import graphicsgate
     if graphicsgate.on_card(card):   # the graphics check stopped a render; a yes sends the fixes to the Editor
         return
+    from ..cut import speechgate
+    if speechgate.on_card(card):   # the speech check still failed after the last round; the user decides
+        return
     from . import plan
     if plan.on_card(card):   # run the test plan of a format episode now, before the script
         return
@@ -448,6 +451,8 @@ def after_job(job: dict, res) -> None:
         stylegate.after_writer(job, res)     # the Writer's newest script against the studio's style checker
         stylegate.after_critic(job, res)     # a review the gate asked for: check again, next round or the card
         stylegate.after_transcript_review(job, res)   # a review of what was said: the cut list goes to the edit
+        from ..cut import speechgate
+        speechgate.after_job(job, res)       # an Editor run ended while its preview still fails the speech gate
         if job["identity"] in ("editor", "designer"):
             from ..cut import prune
             prune.after_write(paths.episode_dir(episode))   # older intermediate renders go (the newest two stay)

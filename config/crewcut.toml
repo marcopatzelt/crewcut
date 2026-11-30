@@ -89,6 +89,22 @@ checker = "scripts/stil_check.py"
 mode = "warn"
 timeout_seconds = 120
 
+[speech_gate]
+# No double take and no clipped word in a video that goes to you (crewcut/cut/speechgate.py). A card of a kind in
+# `kinds` with a video needs `crewcut cut speech-gate <video>` to pass on exactly that file: it transcribes the video
+# (speech the recognizer skipped is read again on its own), fails on a run of run_min_words words said twice within
+# repeat_window_s seconds or a restarted phrase (unless the approved script has it so), and on a cut where the source
+# recording is louder than its floor + loud_db in the 50 ms at the cut, a loud edge in a Short's cut report that the
+# source does not clear, or an ERROR of the speaker-cut check at a cut. block: no card; the Editor gets the fix list
+# (review/speech-gate-<video>.md), after max_rounds rounds a card asks you; warn: the card goes out, the chat gets
+# the findings once; off: no gate.
+mode = "block"
+kinds = ["preview"]
+max_rounds = 3
+run_min_words = 4
+repeat_window_s = 20.0
+loud_db = 15.0
+
 [humanizer]
 # Every script draft goes through Humanizer (blader/humanizer, MIT) before its card, in the "Embedded" mode with your
 # own spoken words from brand/voice/ as the sample. Say "no humanizer" to switch it off.
