@@ -194,3 +194,19 @@ def test_roll_and_chroma_per_cut():
     vf, _, _ = build.clip_filters(cut(), 25, 1920, 1080)
     assert "rotate" not in vf and "lutyuv" not in vf
     assert not build.same_clip(cut(roll=-0.5), cut())
+
+
+def test_reuse_finds_a_clip_whose_number_moved(episode):
+    # 043 v021: a split piece early on shifted every later file number; those clips are the same and are reused
+    old = episode / "work" / "cut-v001"
+    old.mkdir(parents=True)
+    (old / "01-s1.mov").write_bytes(b"same")
+    a = cut()
+    (episode / "work" / "edit-decisions-v001.json").write_text(
+        json.dumps({"clips": [{**a, "file": "work/cut-v001/01-s1.mov", "frames": 185}]}))
+    new = episode / "work" / "cut-v002"
+    new.mkdir()
+    clips = [cut(id="s0", start=10.0, end=12.0) | {"file": "work/cut-v002/01-s0.mov", "frames": 50},
+             {**a, "file": "work/cut-v002/02-s1.mov", "frames": 185}]
+    assert build.reuse_from(episode, "v001", clips, new) == ["s1"]
+    assert (new / "02-s1.mov").read_bytes() == b"same" and not (new / "01-s0.mov").exists()

@@ -264,10 +264,14 @@ def mic_channels(clips: list[dict], ep_dir: Path, plan: dict, levels=None) -> di
 def reuse_from(ep_dir: Path, old_version: str, clips: list[dict], folder: Path) -> list[str]:
     """Hard-link unchanged clips of an older version into the new folder. Returns the reused ids."""
     old_manifest = ep_dir / "work" / f"edit-decisions-{check_version(old_version)}.json"
-    old = {Path(c["file"]).name: c for c in read_json(old_manifest)["clips"]}
+    old_clips = read_json(old_manifest)["clips"]
+    old = {Path(c["file"]).name: c for c in old_clips}
     reused = []
     for c in clips:
         prev = old.get(Path(c["file"]).name)
+        if not (prev and same_clip(prev, c) and prev.get("frames") == c["frames"]):
+            # by content: a split or removed piece shifts every later file number (043 v021, 30.11.2026)
+            prev = next((o for o in old_clips if same_clip(o, c) and o.get("frames") == c["frames"]), None)
         if prev and same_clip(prev, c) and prev.get("frames") == c["frames"]:
             src = inside(ep_dir, prev["file"])
             dest = inside(ep_dir, c["file"])
