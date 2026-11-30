@@ -184,3 +184,13 @@ def test_build_finds_each_takes_mic_channel_when_the_plan_has_none(episode):
     clips = [cut(id="a", source="originals/day1.MP4")]
     assert build.mic_channels(clips, episode, {"voice_filter": "pan=stereo|c0=c0|c1=c0,x"}, lambda s: lv[s.name]) == {}
     assert "mic" not in clips[0]
+
+
+def test_roll_and_chroma_per_cut():
+    # 043: day one tilted -0.5 degrees, the pickup -0.1; the day clips were warmer than the pickup
+    vf, _, _ = build.clip_filters(cut(roll=-0.5, chroma=[1.6, -1.15]), 25, 1920, 1080)
+    assert "scale=1968:1108:flags=lanczos,format=gbrp,rotate=a=-0.5*PI/180:ow=iw:oh=ih:c=black,crop=1920:1080" in vf
+    assert vf.endswith("lutyuv=u='clip(val+1.60,16,240)':v='clip(val-1.15,16,240)'")
+    vf, _, _ = build.clip_filters(cut(), 25, 1920, 1080)
+    assert "rotate" not in vf and "lutyuv" not in vf
+    assert not build.same_clip(cut(roll=-0.5), cut())

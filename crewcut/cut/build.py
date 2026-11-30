@@ -79,8 +79,16 @@ def clip_filters(c: dict, fps: int, width: int, height: int) -> tuple[str, str, 
     keep = max(c["end"] - c["start"] + tail, duration * speed + 1 / fps)
     vf = (f"trim=duration={keep},setpts=(PTS-STARTPTS)/{speed},{crop}"
           f"fps={fps},scale={width}:{height}:flags=lanczos,setsar=1")
+    if c.get("roll"):                               # level a tilted camera: rotate, edges hidden by 2.5 % zoom
+        mw, mh = round(width * 1.025 / 2) * 2, round(height * 1.025 / 2) * 2
+        vf = vf.replace(f"scale={width}:{height}:flags=lanczos,setsar=1",
+                        f"scale={mw}:{mh}:flags=lanczos,format=gbrp,rotate=a={float(c['roll']):g}*PI/180:ow=iw:oh=ih:"
+                        f"c=black,crop={width}:{height},format=yuv420p,setsar=1")
     if c.get("exposure"):                           # the camera's exposure ramp at the take start, evened out
         vf += "," + exposure_filter(c["exposure"], speed)
+    if c.get("chroma"):                             # colour of one shooting day matched to the others (U, V offsets)
+        du, dv = (float(x) for x in c["chroma"])
+        vf += f",format=yuv420p,lutyuv=u='clip(val{du:+.2f},16,240)':v='clip(val{dv:+.2f},16,240)'"
     # With a tail the fade-out already silences everything after the last word. A leading atrim there deadlocked
     # ffmpeg (sound cut 0.5 s before the picture, the last frames never came).
     head = (f"asetpts=PTS-STARTPTS,atempo={speed}," if tail
@@ -191,7 +199,8 @@ def voice_cmds(rough: Path, voice: Path, filters: str, total_seconds: float, pla
     return measure, apply
 
 
-CLIP_KEYS = ("source", "start", "end", "speed", "zoom", "zoom_center", "tail", "audio", "mic", "exposure_check")
+CLIP_KEYS = ("source", "start", "end", "speed", "zoom", "zoom_center", "tail", "audio", "mic", "exposure_check", "roll",
+             "chroma")
 
 
 def same_clip(a: dict, b: dict) -> bool:
