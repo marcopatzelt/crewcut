@@ -232,6 +232,26 @@ def prepare(plan_path: Path, ep_dir: Path, probe=media.probe) -> tuple[dict, lis
     return cfg, clips, out
 
 
+def mic_channels(clips: list[dict], ep_dir: Path, plan: dict, levels=None) -> dict[str, int]:
+    """Each take's microphone channel, also for a plan written by hand or by a script (not `crewcut cut plan`).
+
+    A camera can record the radio mic on the left channel one day and on the right the next; a plan without "mic"
+    per cut then kept raw stereo and the voice jumped sides (043 v018, 30.11.2026). Sets "mic" on every cut whose
+    source has the voice on one side; a voice filter that already pans, and separate sound, stay as they are."""
+    if str(plan.get("voice_filter", "")).startswith("pan="):
+        return {}
+    levels = levels or (lambda src: audio.channel_levels(src, 0.0, 120.0))
+    found: dict[str, int | None] = {}
+    for c in clips:
+        if c.get("mic") is not None or c.get("audio"):
+            continue
+        if c["source"] not in found:
+            found[c["source"]] = audio.mic_verdict(levels(inside(ep_dir, c["source"]))).get("channel")
+        if found[c["source"]] is not None:
+            c["mic"] = int(found[c["source"]])
+    return {k: v for k, v in found.items() if v is not None}
+
+
 def reuse_from(ep_dir: Path, old_version: str, clips: list[dict], folder: Path) -> list[str]:
     """Hard-link unchanged clips of an older version into the new folder. Returns the reused ids."""
     old_manifest = ep_dir / "work" / f"edit-decisions-{check_version(old_version)}.json"
@@ -262,6 +282,8 @@ def build(plan_path: Path, ep_dir: Path, resume: bool = False, reuse: str | None
     if out["folder"].exists() and not (resume or reuse):
         raise CutError(f"{rel(ep_dir, out['folder'])} exists. Use --resume to continue an interrupted build.")
     out["folder"].mkdir(parents=True, exist_ok=True)
+    for source, ch in mic_channels(clips, ep_dir, cfg).items():
+        log(f"microphone on the {'left' if ch == 0 else 'right'} channel, put on both sides: {source}")
     reused = reuse_from(ep_dir, reuse, clips, out["folder"]) if reuse else []
     for c in clips:
         dest = inside(ep_dir, c["file"])

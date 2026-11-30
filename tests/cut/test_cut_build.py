@@ -171,3 +171,16 @@ def test_exposure_filter_follows_the_knots_in_clip_time():
     vf, _, _ = build.clip_filters(cut(), 25, 1920, 1080)
     assert "eq=" not in vf
     assert not build.same_clip(cut(exposure_check=build.EXPOSURE_CHECK), cut())   # old clips are built again
+
+
+def test_build_finds_each_takes_mic_channel_when_the_plan_has_none(episode):
+    clips = [cut(id="a", source="originals/day1.MP4"), cut(id="b", source="originals/day2.MP4"),
+             cut(id="c", source="originals/day1.MP4", mic=1), cut(id="d", source="originals/rec.MP4",
+                                                                  audio={"source": "x.wav", "offset": 0})]
+    lv = {"day1.MP4": [-22.0, -70.0], "day2.MP4": [-71.0, -21.0]}
+    found = build.mic_channels(clips, episode, {"voice_filter": "highpass=f=75"}, lambda src: lv[src.name])
+    assert found == {"originals/day1.MP4": 0, "originals/day2.MP4": 1}
+    assert [c.get("mic") for c in clips] == [0, 1, 1, None]       # a set channel and separate sound stay
+    clips = [cut(id="a", source="originals/day1.MP4")]
+    assert build.mic_channels(clips, episode, {"voice_filter": "pan=stereo|c0=c0|c1=c0,x"}, lambda s: lv[s.name]) == {}
+    assert "mic" not in clips[0]
