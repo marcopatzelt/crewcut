@@ -136,3 +136,38 @@ def test_one_sided_clip_is_refused_unless_the_voice_filter_pans():
     build.one_sided("s3", [-24.5, -24.0], {"voice_filter": "highpass=f=75"})   # both sides alike
     build.one_sided("s3", [-80.0, -91.0], {"voice_filter": "highpass=f=75"})   # no sound to speak of
     build.one_sided("s3", [], {"voice_filter": "highpass=f=75"})               # mono
+
+
+def _ramp(fps=25, seconds=5.0, settle=94.5, excess=17.6, tau=1.7):
+    import math
+    return [settle + excess * math.exp(-(i / fps) / tau) for i in range(int(seconds * fps))]
+
+
+def test_exposure_ramp_found_at_a_take_start():
+    e = build.exposure_ramp(_ramp(), 25)
+    assert e and abs(e["settle"] - 94.5) < 2 and e["excess"] > 14 and e["knots"][0][0] == 0
+    assert e["knots"][0][1] < 0.85 and e["knots"][-1][1] == 1.0
+    # 039 v016 at 10.56 s, measured: holds about one second, then drops to the settled level
+    real = [112, 110] + [107] * 20 + [106] * 10 + [103] * 6 + [99] * 6 + [97] * 6 + [93] * 6 + [94] * 6 + [95] * 63
+    e = build.exposure_ramp([float(y) for y in real], 25)
+    assert e and e["settle"] == 95 and 1.3 < e["seconds"] < 2.4
+
+
+def test_no_exposure_ramp_for_flat_steps_and_movement():
+    assert build.exposure_ramp([90.0] * 125, 25) is None                                  # settled from the start
+    flash = [230.0] + [47.0] * 124                                                         # a white frame, a graphic
+    assert build.exposure_ramp(flash, 25) is None
+    wobble = [95 + (6 if (i // 10) % 2 else -6) for i in range(125)]                       # a hand moves, no ramp
+    assert build.exposure_ramp([float(y) for y in wobble], 25) is None
+    assert build.exposure_ramp(_ramp(seconds=2.0), 25) is None                             # too short to know
+    assert build.exposure_ramp(_ramp(excess=2.5), 25) is None                              # too small to see
+
+
+def test_exposure_filter_follows_the_knots_in_clip_time():
+    e = {"settle": 95.0, "excess": 17.0, "seconds": 0.4, "knots": [[0.0, 0.83], [0.2, 0.9], [0.4, 1.0]]}
+    vf, _, _ = build.clip_filters(cut(exposure=e), 25, 1920, 1080)
+    assert "setsar=1,eq=eval=frame:contrast='(1+gte(t,0.0000)*lt(t,0.1818)*(-0.1700+(0.0700)*(t-0.0000)/0.1818)" in vf
+    assert ":brightness='-0.43725*(1-(1+" in vf
+    vf, _, _ = build.clip_filters(cut(), 25, 1920, 1080)
+    assert "eq=" not in vf
+    assert not build.same_clip(cut(exposure_check=build.EXPOSURE_CHECK), cut())   # old clips are built again
