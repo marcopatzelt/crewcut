@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -312,7 +313,17 @@ def cmd_grade(args) -> int:
         if out.exists():
             raise CutError(f"{rel(ep, out)} exists already. Use a new version.")
         out.parent.mkdir(parents=True, exist_ok=True)
-        media.run(grade.apply_cmd(pic, vf, out))
+        # write under a temporary name and rename at the end: a render started meanwhile must never see a half file
+        # (30.11.2026: two renders read a growing speaker-graded file and lost every overlay's cache key)
+        part = out.with_name(out.stem + ".part" + out.suffix)
+        part.unlink(missing_ok=True)
+        try:
+            media.run(grade.apply_cmd(pic, vf, part))
+        except BaseException:
+            part.unlink(missing_ok=True)
+            raise
+        if part.is_file():
+            os.replace(part, out)
         from . import prune
         prune.after_write(ep, lambda m: print(m, file=sys.stderr))
         _out(args, {"graded": rel(ep, out), "filter": vf}, f"graded: {rel(ep, out)}")
