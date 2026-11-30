@@ -58,8 +58,11 @@ Scene names and their data keys: `templates/2d/BLOCKS.md`, `templates/3d/README.
    target from the pack. The output is **unchecked**. Tell the Showrunner: "built, unchecked, do not show".
 11. Hand the version to the Critic
    (`crewcut job add --episode $CREWCUT_EPISODE --identity critic --step edit "check plan-vNNN"`). Only after both
-   checks show 0 ERROR: the preview goes to `export/`, the Showrunner shows it as a card with the file
-   (`crewcut card propose … --kind preview --file export/<id>-vNNN-preview.mp4`), and right after showing:
+   checks show 0 ERROR: the preview goes to `export/`, `crewcut cut speech-gate export/<id>-vNNN-preview.mp4` must
+   pass on exactly that file (it transcribes the video: no double take, no clipped word or word rest at a cut; a loud
+   edge is a fail, never a "listen" hint; the fix list is review/speech-gate-<video>.md), then the Showrunner shows it
+   as a card with the file (`crewcut card propose … --kind preview --file export/<id>-vNNN-preview.mp4`; the card is
+   refused while the gate fails), and right after showing:
    `crewcut render shown edit/plan-vNNN.json`. From then on every change is a new plan version, even for two frames.
 
 A changed text or number: change the plan (new version), run steps 6 to 11. Only changed inserts render again.

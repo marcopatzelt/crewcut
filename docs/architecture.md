@@ -125,6 +125,7 @@ A skill never hard-codes a colour, font, logo, loudness or mix limit. It reads t
 | `render/` | edit plan workbench: 2D (Chromium), 3D (Blender local or rented), assembly with sound, preview | render |
 | `media.py` | what the episode view shows first: thumbnail variants, the cut as film strip with waveform and Critic markers (frames and peaks cached in `work/strip-<video>/`), 3D scenes with their render state, the open GPU rental | server |
 | `cut/` | ingest, audio check, transcription, speaker cut tools, grade, SRT | cut |
+| `cut/speechgate.py` | the speech gate: a preview card is refused until `crewcut cut speech-gate` passed on exactly that video (no double take in its transcript, no clipped word or word rest at a cut of the source); the fix list goes to the Editor like a Critic's "back", after `max_rounds` a card asks the user | cut |
 
 ## Command line
 
@@ -172,6 +173,8 @@ crewcut ingest <episode> <file> [<file> …]
 crewcut ingest <episode> --imported                        verify and register copied legacy recordings; no jobs
 crewcut transcribe <file> [--model small] [--device auto|cpu|cuda] [--language xx]
 crewcut cut islands|dips|probe|takes|plan|build|verify|doubles|grade|srt|audio|loudness …   (docs/recording.md)
+crewcut cut speech-gate <export/video.mp4> [--fresh] [--json]   before a preview card: double takes, clipped words
+        (0 pass, 2 fail; review/speech-gate-<video>.md and .json)
 crewcut cut candidates <episode> [--retention CSV|JSON] [--min 20 --max 55 --sentences 12]   Short candidates
 crewcut cut short <edit/pieces-vNNN.json> [--words new|carry] [--accept-soft] [--dry-run]   9:16 rough cut of a clip
 crewcut cut short-check <video> [--cut …] [--plan …]       the Critic's Short rules, contact sheet, listening list

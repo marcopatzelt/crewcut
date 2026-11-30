@@ -28,7 +28,8 @@ DELEGATED = {
     "lernstand": ("crewcut.lernstand", False),
 }
 HEAVY = {"render": {"2d", "3d", "probe", "cut", "all", "capture", "music-bed"}, "transcribe": None,
-         "cut": {"build", "grade", "islands", "probe", "verify", "doubles", "takes", "short", "short-check"}}
+         "cut": {"build", "grade", "islands", "probe", "verify", "doubles", "takes", "short", "short-check",
+                 "speech-gate"}}
 
 
 def _env_episode(a) -> str | None:
@@ -722,11 +723,12 @@ def _run(a) -> int:
                       file=sys.stderr)
                 return 2
             from . import humanize, spoken, stylegate, titlepairs
-            from .cut import tilt
+            from .cut import speechgate, tilt
             try:
                 card = approvals.propose(_env_episode(a), a.step, a.kind, a.title, body=a.body, file=a.file,
                                          options=a.option or None, data=data, identity=_identity(), preview=a.preview)
-            except (humanize.Missing, spoken.Unspeakable, tilt.Tilted, stylegate.Blocked, titlepairs.Unchecked) as e:
+            except (humanize.Missing, spoken.Unspeakable, tilt.Tilted, stylegate.Blocked, titlepairs.Unchecked,
+                    speechgate.Blocked) as e:
                 print(str(e), file=sys.stderr)
                 return 4
             _print(card if a.json else f"card #{card['id']} is open: {card['title']}", a.json)

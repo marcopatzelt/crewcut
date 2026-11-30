@@ -68,6 +68,14 @@ def propose(episode: str | None, step: str | None, kind: str, title: str, body: 
     if kind in ("preview", "final") and p is not None and episode and episode != "_onboarding":
         from .cut import tilt
         tilt.gate(paths.episode_dir(episode), p)   # raises tilt.Tilted: the declared roll correction is not in it
+    if p is not None and episode and not episode.startswith("_"):
+        from .cut import speechgate
+        if kind in speechgate.settings()["kinds"]:
+            # raises speechgate.Blocked: not checked yet, or a double take or a clipped word; the Editor gets the list
+            gate = speechgate.require(episode, p, digest, job=job)
+            if not gate.get("skipped"):
+                data = {**(data or {}), "speech_gate": {k: gate.get(k) for k in ("pass", "fails", "review", "checked",
+                                                                                   "allowed") if gate.get(k) is not None}}
     if kind == "title" and episode and not episode.startswith("_"):
         from . import titlepairs
         titlepairs.require(episode, options)   # raises titlepairs.Unchecked: a pair the test reverses, or unchecked
