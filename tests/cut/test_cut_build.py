@@ -210,3 +210,12 @@ def test_reuse_finds_a_clip_whose_number_moved(episode):
              {**a, "file": "work/cut-v002/02-s1.mov", "frames": 185}]
     assert build.reuse_from(episode, "v001", clips, new) == ["s1"]
     assert (new / "02-s1.mov").read_bytes() == b"same" and not (new / "01-s0.mov").exists()
+
+
+def test_gain_per_cut_matches_a_takes_exposure():
+    # 043: the wall measured 132.6 to 143.6 between takes of the same camera; each cut gets its own luma gain
+    vf, _, _ = build.clip_filters(cut(gain=1.08), 25, 1920, 1080)
+    assert vf.endswith("eq=contrast=1.0800:brightness=0.03498")
+    vf, _, _ = build.clip_filters(cut(gain=1.0), 25, 1920, 1080)
+    assert "eq=contrast" not in vf
+    assert not build.same_clip(cut(gain=1.05), cut())
