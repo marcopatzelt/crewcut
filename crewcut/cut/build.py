@@ -82,6 +82,8 @@ def clip_filters(c: dict, fps: int, width: int, height: int) -> tuple[str, str, 
     # ffmpeg (sound cut 0.5 s before the picture, the last frames never came).
     head = (f"asetpts=PTS-STARTPTS,atempo={speed}," if tail
             else f"atrim=duration={c['end'] - c['start']},asetpts=PTS-STARTPTS,atempo={speed},")
+    if c.get("mic") is not None:                    # this take's microphone channel on both sides
+        head = f"pan=stereo|c0=c{int(c['mic'])}|c1=c{int(c['mic'])}," + head
     af = (head + (f"afade=t=out:st={max(0, speak - 0.03)}:d=0.03," if tail else "")
           + f"apad,atrim=end_sample={round(duration * RATE)},"
           + f"afade=t=in:d=0.004,afade=t=out:st={max(0, duration - 0.006)}:d=0.006")
@@ -124,7 +126,7 @@ def voice_cmds(rough: Path, voice: Path, filters: str, total_seconds: float, pla
     return measure, apply
 
 
-CLIP_KEYS = ("source", "start", "end", "speed", "zoom", "zoom_center", "tail", "audio")
+CLIP_KEYS = ("source", "start", "end", "speed", "zoom", "zoom_center", "tail", "audio", "mic")
 
 
 def same_clip(a: dict, b: dict) -> bool:
@@ -206,6 +208,7 @@ def build(plan_path: Path, ep_dir: Path, resume: bool = False, reuse: str | None
         got = probe_frames(dest)
         if got != c["frames"]:
             raise CutError(f"frame count of {c['id']} is {got}, expected {c['frames']}")
+        one_sided(c["id"], audio.channel_levels(dest), cfg)
         log(f"prepared: {c['id']} {c['frames']} frames")
     concat = out["folder"] / "concat.txt"
     concat.write_text(concat_text(clips, fps), encoding="utf-8")
@@ -229,6 +232,16 @@ def build(plan_path: Path, ep_dir: Path, resume: bool = False, reuse: str | None
     prune.after_write(ep_dir, log)   # only the newest two speaker cuts and clip folders stay
     return {"frames": total, "seconds": round(total / fps, 2), "clips": len(clips),
             "manifest": rel(ep_dir, out["manifest"]), "speaker": manifest["rough"], "voice": manifest["voice"]}
+
+
+def one_sided(cut_id: str, levels: list[float], plan: dict) -> None:
+    """Every clip, not only the whole voice track: a track half left, half right looks balanced on average."""
+    if len(levels) != 2 or max(levels) < -60:       # mono, or a clip with no sound to speak of
+        return
+    if abs(levels[0] - levels[1]) > 10 and not str(plan.get("voice_filter", "")).startswith("pan="):
+        raise CutError(f"cut {cut_id}: the voice is on one side only (channels {levels} dB). Make a new plan "
+                       "version: `crewcut cut plan` sets each take's microphone channel, or set mic_channel "
+                       "(0 left, 1 right) on the selects when all takes share it.")
 
 
 def probe_frames(path: Path) -> int | None:

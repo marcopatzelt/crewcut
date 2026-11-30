@@ -235,7 +235,7 @@ def cmd_plan(args) -> int:
         _, sil[name], _ = islands.prepare(ep, t["source"], cfg.get("mic_channel"))
         if cfg.get("mic_channel") is None:
             chans[name] = transcribe.mic_channel_of(inside(ep, t["source"]))
-    result, problems = plan.make_plan(cfg, sil, project(ep), plan.mic_for_takes(cfg, chans))
+    result, problems = plan.make_plan(cfg, sil, project(ep), plan.mic_for_takes(cfg, chans), chans)
     if problems:
         for p in problems:
             print(f"PROBLEM: {p}", file=sys.stderr)

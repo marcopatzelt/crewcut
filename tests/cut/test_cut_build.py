@@ -119,3 +119,20 @@ def test_reuse_only_identical_clips(episode):
              {**b, "start": 100.1, "file": "work/cut-v002/02-s2.mov", "frames": 45}]   # s2 changed, same frames
     assert build.reuse_from(episode, "v001", clips, new) == ["s1"]
     assert (new / "01-s1.mov").read_bytes() == b"same" and not (new / "02-s2.mov").exists()
+
+
+def test_cut_with_its_own_mic_channel_puts_it_on_both_sides():
+    _, af, _ = build.clip_filters(cut(mic=1), 25, 1920, 1080)
+    assert af.startswith("pan=stereo|c0=c1|c1=c1,atrim=duration=")
+    _, af, _ = build.clip_filters(cut(), 25, 1920, 1080)
+    assert not af.startswith("pan=")
+    assert not build.same_clip(cut(mic=1), cut(mic=0))               # a clip of the other channel is not reused
+
+
+def test_one_sided_clip_is_refused_unless_the_voice_filter_pans():
+    with pytest.raises(common.CutError, match="one side only"):
+        build.one_sided("s3", [-24.0, -71.0], {"voice_filter": "highpass=f=75"})
+    build.one_sided("s3", [-24.0, -71.0], {"voice_filter": "pan=stereo|c0=c0|c1=c0,highpass=f=75"})
+    build.one_sided("s3", [-24.5, -24.0], {"voice_filter": "highpass=f=75"})   # both sides alike
+    build.one_sided("s3", [-80.0, -91.0], {"voice_filter": "highpass=f=75"})   # no sound to speak of
+    build.one_sided("s3", [], {"voice_filter": "highpass=f=75"})               # mono
