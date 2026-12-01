@@ -203,3 +203,19 @@ def test_verify_accepts_planned_pauses_and_still_catches_wrong_ones():
     assert bad == [{"pause": 0.8}, {"pause": 1.4, "planned": 2.0}]
     assert verify.planned({"join": 0.5}) == 0.5 and verify.planned({"pause_before": 2.0}) == 2.0
     assert verify.planned({}) is None
+
+
+def test_takes_on_different_mic_channels_get_their_own_channel_per_cut():
+    # 039/043 (30.11.2026): day one recorded the radio mic on the left, the pickup on the right. No shared channel,
+    # so nothing was panned and the voice jumped sides at every change. Each cut now carries its take's channel.
+    chans = {"A": 0, "B": 1}
+    p, _ = plan.make_plan(_selects(), {"A": SIL, "B": []}, {}, plan.mic_for_takes(_selects(), chans), chans)
+    assert not p["voice_filter"].startswith("pan=")
+    assert {c["id"]: c["mic"] for c in p["cuts"]} == {"s1": 0, "s2": 0, "s3": 1}
+
+
+def test_shared_mic_channel_stays_in_the_voice_filter():
+    chans = {"A": 1, "B": 1}
+    p, _ = plan.make_plan(_selects(), {"A": SIL, "B": []}, {}, plan.mic_for_takes(_selects(), chans), chans)
+    assert p["voice_filter"].startswith("pan=stereo|c0=c1|c1=c1")
+    assert all("mic" not in c for c in p["cuts"])

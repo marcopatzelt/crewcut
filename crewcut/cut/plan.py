@@ -75,8 +75,13 @@ def split(sil: list[tuple[float, float]], a: float, b: float, keep: float = 0.13
 
 
 def make_plan(cfg: dict, silences: dict[str, list[tuple[float, float]]], project: dict | None = None,
-              mic: int | None = None) -> tuple[dict, list[str]]:
-    """Pure: selects + pause lists per take -> (cut plan, problems)."""
+              mic: int | None = None, channels: dict[str, int | None] | None = None) -> tuple[dict, list[str]]:
+    """Pure: selects + pause lists per take -> (cut plan, problems).
+
+    `mic` is the one microphone channel all takes share; it goes into the voice filter. When the takes disagree
+    (one recording day on the left channel, the next on the right), `mic` is None and every cut carries its own
+    take's channel in "mic" from `channels`; the build puts that channel on both sides per clip. Without this the
+    voice jumped hard left and right at every change between the days (039 and 043, 30.11.2026)."""
     s = cut_settings(cfg)
     project = project or {}
     w, h = frame_size(project)
@@ -163,6 +168,8 @@ def make_plan(cfg: dict, silences: dict[str, list[tuple[float, float]]], project
                 c["tail"] = float(sel["tail"])
             if t.get("audio"):
                 c["audio"] = t["audio"]
+            elif mic is None and (channels or {}).get(sel["take"]) is not None:
+                c["mic"] = int(channels[sel["take"]])
             cuts.append(c)
             prev = sel["take"]
         last_sel = sel

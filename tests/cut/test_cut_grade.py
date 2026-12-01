@@ -1,5 +1,7 @@
 """Grade: signalstats parsing, patch means, targets, the before/after sheet. ffmpeg never runs."""
 
+from pathlib import Path
+
 import pytest
 from PIL import Image
 
@@ -73,3 +75,24 @@ def test_sheet(tmp_path):
     out = grade.sheet(pngs, tmp_path / "sheet.jpg", width=96)
     with Image.open(out) as im:
         assert im.size == (2 * 96 + 12, 2 * (54 + 4) + 4)
+
+
+def test_apply_writes_a_part_file_and_renames_it(episode, monkeypatch):
+    from crewcut.cut import cli, media
+    (episode / "work").mkdir(exist_ok=True)
+    (episode / "work" / "speaker-v003.mov").write_bytes(b"x")
+    seen = []
+
+    def fake_run(argv, **kw):
+        dest = Path(str(argv[-1]))
+        seen.append(dest.name)
+        dest.write_bytes(b"graded")
+        class R:
+            stdout = stderr = ""
+            returncode = 0
+        return R()
+    monkeypatch.setattr(media, "run", fake_run)
+    assert cli.main(["cut", "grade", "apply", episode.name, "work/speaker-v003.mov"]) == 0
+    assert seen == ["speaker-graded-v003.part.mov"]
+    assert (episode / "work" / "speaker-graded-v003.mov").read_bytes() == b"graded"
+    assert not (episode / "work" / "speaker-graded-v003.part.mov").exists()

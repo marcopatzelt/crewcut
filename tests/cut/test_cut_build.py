@@ -119,3 +119,109 @@ def test_reuse_only_identical_clips(episode):
              {**b, "start": 100.1, "file": "work/cut-v002/02-s2.mov", "frames": 45}]   # s2 changed, same frames
     assert build.reuse_from(episode, "v001", clips, new) == ["s1"]
     assert (new / "01-s1.mov").read_bytes() == b"same" and not (new / "02-s2.mov").exists()
+
+
+def test_cut_with_its_own_mic_channel_puts_it_on_both_sides():
+    _, af, _ = build.clip_filters(cut(mic=1), 25, 1920, 1080)
+    assert af.startswith("pan=stereo|c0=c1|c1=c1,atrim=duration=")
+    _, af, _ = build.clip_filters(cut(), 25, 1920, 1080)
+    assert not af.startswith("pan=")
+    assert not build.same_clip(cut(mic=1), cut(mic=0))               # a clip of the other channel is not reused
+
+
+def test_one_sided_clip_is_refused_unless_the_voice_filter_pans():
+    with pytest.raises(common.CutError, match="one side only"):
+        build.one_sided("s3", [-24.0, -71.0], {"voice_filter": "highpass=f=75"})
+    build.one_sided("s3", [-24.0, -71.0], {"voice_filter": "pan=stereo|c0=c0|c1=c0,highpass=f=75"})
+    build.one_sided("s3", [-24.5, -24.0], {"voice_filter": "highpass=f=75"})   # both sides alike
+    build.one_sided("s3", [-80.0, -91.0], {"voice_filter": "highpass=f=75"})   # no sound to speak of
+    build.one_sided("s3", [], {"voice_filter": "highpass=f=75"})               # mono
+
+
+def _ramp(fps=25, seconds=5.0, settle=94.5, excess=17.6, tau=1.7):
+    import math
+    return [settle + excess * math.exp(-(i / fps) / tau) for i in range(int(seconds * fps))]
+
+
+def test_exposure_ramp_found_at_a_take_start():
+    e = build.exposure_ramp(_ramp(), 25)
+    assert e and abs(e["settle"] - 94.5) < 2 and e["excess"] > 14 and e["knots"][0][0] == 0
+    assert e["knots"][0][1] < 0.85 and e["knots"][-1][1] == 1.0
+    # 039 v016 at 10.56 s, measured: holds about one second, then drops to the settled level
+    real = [112, 110] + [107] * 20 + [106] * 10 + [103] * 6 + [99] * 6 + [97] * 6 + [93] * 6 + [94] * 6 + [95] * 63
+    e = build.exposure_ramp([float(y) for y in real], 25)
+    assert e and e["settle"] == 95 and 1.3 < e["seconds"] < 2.4
+
+
+def test_no_exposure_ramp_for_flat_steps_and_movement():
+    assert build.exposure_ramp([90.0] * 125, 25) is None                                  # settled from the start
+    flash = [230.0] + [47.0] * 124                                                         # a white frame, a graphic
+    assert build.exposure_ramp(flash, 25) is None
+    wobble = [95 + (6 if (i // 10) % 2 else -6) for i in range(125)]                       # a hand moves, no ramp
+    assert build.exposure_ramp([float(y) for y in wobble], 25) is None
+    assert build.exposure_ramp(_ramp(seconds=2.0), 25) is None                             # too short to know
+    assert build.exposure_ramp(_ramp(excess=2.5), 25) is None                              # too small to see
+
+
+def test_exposure_filter_follows_the_knots_in_clip_time():
+    e = {"settle": 95.0, "excess": 17.0, "seconds": 0.4, "knots": [[0.0, 0.83], [0.2, 0.9], [0.4, 1.0]]}
+    vf, _, _ = build.clip_filters(cut(exposure=e), 25, 1920, 1080)
+    assert "setsar=1,eq=eval=frame:contrast='(1+gte(t,0.0000)*lt(t,0.1818)*(-0.1700+(0.0700)*(t-0.0000)/0.1818)" in vf
+    assert ":brightness='-0.43725*(1-(1+" in vf
+    vf, _, _ = build.clip_filters(cut(), 25, 1920, 1080)
+    assert "eq=" not in vf
+    assert not build.same_clip(cut(exposure_check=build.EXPOSURE_CHECK), cut())   # old clips are built again
+
+
+def test_build_finds_each_takes_mic_channel_when_the_plan_has_none(episode):
+    clips = [cut(id="a", source="originals/day1.MP4"), cut(id="b", source="originals/day2.MP4"),
+             cut(id="c", source="originals/day1.MP4", mic=1), cut(id="d", source="originals/rec.MP4",
+                                                                  audio={"source": "x.wav", "offset": 0})]
+    lv = {"day1.MP4": [-22.0, -70.0], "day2.MP4": [-71.0, -21.0]}
+    found = build.mic_channels(clips, episode, {"voice_filter": "highpass=f=75"}, lambda src: lv[src.name])
+    assert found == {"originals/day1.MP4": 0, "originals/day2.MP4": 1}
+    assert [c.get("mic") for c in clips] == [0, 1, 1, None]       # a set channel and separate sound stay
+    clips = [cut(id="a", source="originals/day1.MP4")]
+    assert build.mic_channels(clips, episode, {"voice_filter": "pan=stereo|c0=c0|c1=c0,x"}, lambda s: lv[s.name]) == {}
+    assert "mic" not in clips[0]
+
+
+def test_roll_and_chroma_per_cut():
+    # 043: day one tilted -0.5 degrees, the pickup -0.1; the day clips were warmer than the pickup
+    vf, _, _ = build.clip_filters(cut(roll=-0.5, chroma=[1.6, -1.15]), 25, 1920, 1080)
+    assert "scale=1968:1108:flags=lanczos,format=gbrp,rotate=a=-0.5*PI/180:ow=iw:oh=ih:c=black,crop=1920:1080" in vf
+    assert vf.endswith("lutyuv=u='clip(val+1.60,16,240)':v='clip(val-1.15,16,240)'")
+    vf, _, _ = build.clip_filters(cut(), 25, 1920, 1080)
+    assert "rotate" not in vf and "lutyuv" not in vf
+    assert not build.same_clip(cut(roll=-0.5), cut())
+
+
+def test_reuse_finds_a_clip_whose_number_moved(episode):
+    # 043 v021: a split piece early on shifted every later file number; those clips are the same and are reused
+    old = episode / "work" / "cut-v001"
+    old.mkdir(parents=True)
+    (old / "01-s1.mov").write_bytes(b"same")
+    a = cut()
+    (episode / "work" / "edit-decisions-v001.json").write_text(
+        json.dumps({"clips": [{**a, "file": "work/cut-v001/01-s1.mov", "frames": 185}]}))
+    new = episode / "work" / "cut-v002"
+    new.mkdir()
+    clips = [cut(id="s0", start=10.0, end=12.0) | {"file": "work/cut-v002/01-s0.mov", "frames": 50},
+             {**a, "file": "work/cut-v002/02-s1.mov", "frames": 185}]
+    assert build.reuse_from(episode, "v001", clips, new) == ["s1"]
+    assert (new / "02-s1.mov").read_bytes() == b"same" and not (new / "01-s0.mov").exists()
+
+
+def test_gain_per_cut_matches_a_takes_exposure():
+    # 043: the wall measured 132.6 to 143.6 between takes of the same camera; each cut gets its own luma gain
+    vf, _, _ = build.clip_filters(cut(gain=1.08), 25, 1920, 1080)
+    assert vf.endswith("eq=contrast=1.0800:brightness=0.03498")
+    vf, _, _ = build.clip_filters(cut(gain=1.0), 25, 1920, 1080)
+    assert "eq=contrast" not in vf
+    assert not build.same_clip(cut(gain=1.05), cut())
+
+
+def test_lut_per_cut_for_shot_matching():
+    vf, _, _ = build.clip_filters(cut(lut="/studio/episodes/x/luts/abend.cube"), 25, 1920, 1080)
+    assert "format=rgb24,lut3d=file='/studio/episodes/x/luts/abend.cube':interp=tetrahedral,format=yuv420p" in vf
+    assert not build.same_clip(cut(lut="a.cube"), cut())
