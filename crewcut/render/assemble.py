@@ -534,8 +534,10 @@ def audio_cmd(g: AudioGraph, out: Path) -> list[str]:
 
 
 def concat_cmd(list_file: Path, seconds: float, out: Path) -> list[str]:
+    # no -t: the pieces carry millisecond timestamps whose rounding adds up; a time limit cut the last frames (043 v019:
+    # 6038 of 6042). The pieces already hold exactly the frames of the video.
     return [media.ffmpeg(), "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(list_file), "-c", "copy",
-            "-t", f"{seconds:.3f}", str(out)]
+            str(out)]
 
 
 def aac_cmd(wav: Path, gain_db: float, limit_db: float, out: Path) -> list[str]:
@@ -545,8 +547,12 @@ def aac_cmd(wav: Path, gain_db: float, limit_db: float, out: Path) -> list[str]:
 
 
 def final_cmd(video: Path, audio: Path, crf: int, fps: int, out: Path) -> list[str]:
+    # The joined pieces carry millisecond timestamps (Matroska): re-timing them with -r duplicated single frames at
+    # piece joins, so later cuts and overlays slipped by up to 5 frames (043 v017: 6047 frames for 6042; Marco saw the
+    # yellow start of a take before its cover). Number the frames in order: the picture keeps exactly its frames.
     return [media.ffmpeg(), "-y", "-loglevel", "error", "-i", str(video), "-i", str(audio), "-map", "0:v", "-map", "1:a",
-            "-c:v", "libx264", "-crf", str(crf), "-preset", "medium", "-pix_fmt", "yuv420p", "-r", str(fps), "-c:a", "copy",
+            "-vf", f"settb=1/{fps},setpts=N", "-fps_mode", "passthrough", "-video_track_timescale", str(fps),
+            "-c:v", "libx264", "-crf", str(crf), "-preset", "medium", "-pix_fmt", "yuv420p", "-c:a", "copy",
             "-movflags", "+faststart", str(out)]
 
 
