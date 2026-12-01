@@ -89,6 +89,8 @@ def clip_filters(c: dict, fps: int, width: int, height: int) -> tuple[str, str, 
     if c.get("gain") and abs(float(c["gain"]) - 1) > 0.002:   # this take's exposure matched to the others (luma gain)
         g = float(c["gain"])
         vf += f",eq=contrast={g:.4f}:brightness={-(0.5 - BLACK / 255) * (1 - g):.5f}"
+    if c.get("lut"):                                # shot matching: a 3D LUT that maps this shooting day's look to the target
+        vf += f",format=rgb24,lut3d=file='{c['lut']}':interp=tetrahedral,format=yuv420p"
     if c.get("chroma"):                             # colour of one shooting day matched to the others (U, V offsets)
         du, dv = (float(x) for x in c["chroma"])
         vf += f",format=yuv420p,lutyuv=u='clip(val{du:+.2f},16,240)':v='clip(val{dv:+.2f},16,240)'"
@@ -203,7 +205,7 @@ def voice_cmds(rough: Path, voice: Path, filters: str, total_seconds: float, pla
 
 
 CLIP_KEYS = ("source", "start", "end", "speed", "zoom", "zoom_center", "tail", "audio", "mic", "exposure_check", "roll",
-             "chroma", "gain")
+             "chroma", "gain", "lut")
 
 
 def same_clip(a: dict, b: dict) -> bool:

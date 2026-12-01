@@ -219,3 +219,9 @@ def test_gain_per_cut_matches_a_takes_exposure():
     vf, _, _ = build.clip_filters(cut(gain=1.0), 25, 1920, 1080)
     assert "eq=contrast" not in vf
     assert not build.same_clip(cut(gain=1.05), cut())
+
+
+def test_lut_per_cut_for_shot_matching():
+    vf, _, _ = build.clip_filters(cut(lut="/studio/episodes/x/luts/abend.cube"), 25, 1920, 1080)
+    assert "format=rgb24,lut3d=file='/studio/episodes/x/luts/abend.cube':interp=tetrahedral,format=yuv420p" in vf
+    assert not build.same_clip(cut(lut="a.cube"), cut())
